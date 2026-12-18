@@ -410,7 +410,7 @@ pages.dash=function(){
   return '<div class="grid">'+cards.map(function(c){return '<div class="stat"><small>'+c[0]+'</small><b>'+c[1]+'</b></div>'}).join('')+'</div>'+
    '<div class="grid" style="margin-top:12px">'+sh+'</div>'+
    (low.length?'<div class="card" style="margin-top:12px"><h3>⚠️ أصناف المخزن قربت تخلص</h3>'+tbl(['الصنف','المتبقي في المخزن','الحد الأدنى'],low.map(function(p){return row([esc(p.name),qtxt(p,stk('store',p.id)),qtxt(p,p.min)])}))+'</div>':'')+
-   '<div class="card"><h3>آخر عمليات البيع</h3>'+tbl(['التاريخ','المحل','الإجمالي','الربح',''],last.map(function(x){return row([x.date,esc(shopName(x.shop)),money(x.total),'<span class="ok">'+money(x.total-(x.cost||0))+'</span>','<button class="btn s m" onclick="showReceipt(\''+x.id+'\')">🖨</button>'])}))+'</div>'+
+   '<div class="card"><h3>آخر عمليات البيع</h3>'+tbl(['التاريخ','المحل','الإجمالي','الربح',''],last.map(function(x){return row([ltr(x.date),esc(shopName(x.shop)),money(x.total),'<span class="ok">'+money(x.total-(x.cost||0))+'</span>','<button class="btn s m" onclick="showReceipt(\''+x.id+'\')">🖨</button>'])}))+'</div>'+
    '<div class="card"><h3>ابدأ من هنا</h3><div class="hint">١) ضيف أصنافك وأسعارها من تبويب <b>الأصناف</b><br>٢) سجّل اللي وصل المخزن من <b>المخزن</b> ← استلام بضاعة<br>٣) ورّد للمحل من <b>المخزن</b> ← توريد لمحل<br>٤) البيع من تبويب <b>بيع</b><br><br><span id="syn">'+esc(syncTxt())+'</span></div></div>';
 };
 
@@ -799,10 +799,10 @@ pages.set=function(){
       '<div class="form" style="margin-top:6px"><div><label>عندك كود؟</label><input id="tk_join" autocapitalize="off" autocomplete="off"></div><button class="btn m" onclick="syncJoinHere()">دخول</button></div>');
   return '<div class="card"><h3>بيانات المحل</h3><div class="form">'+
     inp('st_name','اسم المحل (بيظهر في البرنامج والإيصال)','text',db.set.name)+
-    inp('st_phone','تليفون المحل (اختياري)','tel',db.set.phone)+
+    inp('st_phone','تليفون المحل (اختياري)','tel',db.set.phone,'dir="ltr" style="text-align:left"')+
     inp('st_addr','العنوان (اختياري)','text',db.set.addr)+
-    inp('st_tax','رقم التسجيل الضريبي (اختياري — بيطبع في الإيصال لو مكتوب)','text',db.set.tax)+
-    inp('st_support','رقم واتساب الدعم (اللي بيجاوب على أسئلة المحل)','tel',db.set.support)+
+    inp('st_tax','رقم التسجيل الضريبي (اختياري — بيطبع في الإيصال لو مكتوب)','text',db.set.tax,'dir="ltr" style="text-align:left"')+
+    inp('st_support','رقم واتساب الدعم (اللي بيجاوب على أسئلة المحل)','tel',db.set.support,'dir="ltr" style="text-align:left"')+
     selBox('st_paper','مقاس ورق الطباعة',[['58','حراري ٥٨ مم'],['80','حراري ٨٠ مم'],['a4','A4 أو طابعة عادية']],db.set.paper||'58')+
     '<button class="btn" onclick="saveShopInfo()">حفظ</button></div></div>'+
    '<div class="card"><h3>المحلات</h3>'+shopRows+
@@ -1089,7 +1089,7 @@ pages.cust=function(){
   var debtors=live(db.customers).filter(function(c){return custDue(c.id)>0}).length;
   var rows=list.map(function(c){
     var d=custDue(c.id);
-    return row([esc(c.name),esc(c.phone||''),'<b class="'+(d>0?'bad':'ok')+'">'+money(d)+'</b>',
+    return row([esc(c.name),ltr(c.phone||''),'<b class="'+(d>0?'bad':'ok')+'">'+money(d)+'</b>',
       '<button class="btn s" onclick="custGo(\''+c.id+'\')">كشف</button> <button class="btn s g" onclick="openPay(\''+c.id+'\')">دفعة</button> <button class="btn s r" onclick="delCust(\''+c.id+'\')">حذف</button>']);
   });
   return '<div class="grid">'+
@@ -1122,18 +1122,19 @@ function custStmt(id){
 }
 
 /* ============ الإيصال والطباعة ============ */
+function ltr(v){return '<bdi dir="ltr">'+esc(v)+'</bdi>'}
 function paperName(){var p=(db.set&&db.set.paper)||'58';return p=='58'?'حراري ٥٨ مم':(p=='80'?'حراري ٨٠ مم':'A4 / طابعة عادية')}
 function receiptHTML(x){
   var shop=shopName(x.shop),tax=(db.set.tax||'').trim();
   var rows=(x.lines||[]).map(function(l){var p=pm(l.p);return '<tr><td>'+esc(prodName(l.p))+'</td><td>'+esc(qtxt(p,l.qty))+'</td><td>'+money(l.price)+'</td><td>'+money(lineTotal(l))+'</td></tr>'}).join('');
   var cust=x.cust?custById(x.cust):null;
   return '<div class="receipt"><div style="text-align:center"><div class="rc-name">'+esc(db.set.name||shop)+'</div>'+
-    (db.set.phone?'<div class="rc-sm">'+esc(db.set.phone)+'</div>':'')+
+    (db.set.phone?'<div class="rc-sm">'+ltr(db.set.phone)+'</div>':'')+
     (db.set.addr?'<div class="rc-sm">'+esc(db.set.addr)+'</div>':'')+
-    (tax?'<div class="rc-sm">رقم التسجيل الضريبي: '+esc(tax)+'</div>':'')+
+    (tax?'<div class="rc-sm">رقم التسجيل الضريبي: '+ltr(tax)+'</div>':'')+
     '<div class="rc-ttl">إيصال بيع</div></div>'+
-    '<div class="rc-sm">التاريخ: '+x.date+'</div><div class="rc-sm">المحل: '+esc(shop)+'</div>'+
-    (cust?'<div class="rc-sm">العميل: '+esc(cust.name)+(cust.phone?' — '+esc(cust.phone):'')+'</div>':'')+
+    '<div class="rc-sm">التاريخ: '+ltr(x.date)+'</div><div class="rc-sm">المحل: '+esc(shop)+'</div>'+
+    (cust?'<div class="rc-sm">العميل: '+esc(cust.name)+(cust.phone?' — '+ltr(cust.phone):'')+'</div>':'')+
     '<table class="rc4"><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>'+rows+'</table>'+
     '<div class="rc-tot">الإجمالي: '+money(x.total)+'</div>'+
     (x.pay=='credit'?'<div class="rc-sm">بيع آجل — مدفوع: '+money(x.paid||0)+' — الباقي: '+money((x.total||0)-(x.paid||0))+'</div>':'<div class="rc-sm">مدفوع كاش</div>')+
@@ -1161,14 +1162,14 @@ function printStmt(id){
   ev.sort(function(a,b){return a.d<b.d?-1:(a.d>b.d?1:((a.x.up||0)-(b.x.up||0)))});
   var bal=0,rows='';
   ev.forEach(function(e){
-    if(e.t=='sale'){var due=(e.x.total||0)-(e.x.paid||0);bal+=due;rows+='<tr><td>'+e.d+'</td><td>بيع</td><td>'+money(e.x.total)+'</td><td>'+money(e.x.paid||0)+'</td><td>'+money(bal)+'</td></tr>'}
-    else{bal-=(e.x.amt||0);rows+='<tr><td>'+e.d+'</td><td>دفعة</td><td>—</td><td>'+money(e.x.amt)+'</td><td>'+money(bal)+'</td></tr>'}
+    if(e.t=='sale'){var due=(e.x.total||0)-(e.x.paid||0);bal+=due;rows+='<tr><td>'+ltr(e.d)+'</td><td>بيع</td><td>'+money(e.x.total)+'</td><td>'+money(e.x.paid||0)+'</td><td>'+money(bal)+'</td></tr>'}
+    else{bal-=(e.x.amt||0);rows+='<tr><td>'+ltr(e.d)+'</td><td>دفعة</td><td>—</td><td>'+money(e.x.amt)+'</td><td>'+money(bal)+'</td></tr>'}
   });
   var tax=(db.set.tax||'').trim();
   window._printHTML='<div class="receipt"><div style="text-align:center"><div class="rc-name">'+esc(db.set.name)+'</div>'+
-    (tax?'<div class="rc-sm">رقم التسجيل الضريبي: '+esc(tax)+'</div>':'')+
+    (tax?'<div class="rc-sm">رقم التسجيل الضريبي: '+ltr(tax)+'</div>':'')+
     '<div class="rc-ttl">كشف حساب عميل</div></div>'+
-    '<div class="rc-sm">العميل: '+esc(c.name)+(c.phone?' — '+esc(c.phone):'')+'</div><div class="rc-sm">التاريخ: '+today()+'</div>'+
+    '<div class="rc-sm">العميل: '+esc(c.name)+(c.phone?' — '+ltr(c.phone):'')+'</div><div class="rc-sm">التاريخ: '+ltr(today())+'</div>'+
     '<table class="rc5"><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>المدفوع</th><th>الرصيد</th></tr>'+rows+'</table>'+
     '<div class="rc-tot">المستحق: '+money(custDue(id))+'</div></div>';
   printNow();
