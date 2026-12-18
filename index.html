@@ -225,6 +225,7 @@ function tabs(){return LS.role&&LS.role!='store'?ALL_TABS.filter(function(t){ret
 function go(t){tab=t;q='';render()}
 function render(){
   derive();
+  if(LIC.locked){$('nav').innerHTML='';$('app').innerHTML=lockHTML();return}
   if(!LS.role){$('nav').innerHTML='';$('app').innerHTML=setupHTML();return}
   if(LS.pin&&!unlocked){lockUI();return}
   $('lock').style.display='none';
@@ -247,32 +248,56 @@ function tryUnlock(){
   else{var e=$('perr');if(e)e.textContent='الرقم غلط، جرّب تاني';var p=$('pin');if(p){p.value='';p.focus()}}
 }
 var SETUP={step:1};
-function genCode(){var a='abcdefghijkmnpqrstuvwxyz23456789',o='';for(var i=0;i<20;i++)o+=a.charAt(Math.floor(Math.random()*a.length));return o}
-async function provisionNew(){
-  var t=genCode();setShopToken(t);
-  var ok=false;try{ok=await createRow(t)}catch(e){}
-  if(!ok){setShopToken('');return null}
-  return t;
+var LIC={locked:false,msg:''}, LICK='mahlak_lic';
+function genCode(){var a='abcdefghjkmnpqrstuvwxyz23456789',o='';for(var i=0;i<20;i++)o+=a.charAt(Math.floor(Math.random()*a.length));return o}
+function normCode(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function licCode(){var c='';try{c=localStorage.getItem(LICK)||''}catch(e){}return c}
+async function licCheck(c){
+  try{
+    var r=await fetch(SBU+'/rest/v1/shop_licenses?code=eq.'+encodeURIComponent(c)+'&select=code',
+      {headers:{'apikey':SBK,'Authorization':'Bearer '+SBK,'x-lic-code':c}});
+    if(!r.ok)return 'net';
+    var a=await r.json();
+    return (a&&a.length)?'ok':'bad';
+  }catch(e){return 'net'}
 }
-async function joinExisting(t){
-  t=(t||'').trim().toLowerCase();
-  if(t.length<8)return 'short';
-  setShopToken(t);
-  var r=null;try{r=await fetchRow()}catch(e){return 'net'}
-  if(!r){setShopToken('');return 'none'}
-  mergeInto(db,r.data||{});lastRev=r.rev||0;
-  try{localStorage.setItem(RK,''+lastRev)}catch(e){}
-  saveLocal();return 'ok';
+async function licBind(c,t){
+  try{
+    var r=await fetch(SBU+'/rest/v1/shop_licenses?code=eq.'+encodeURIComponent(c),{method:'PATCH',
+      headers:{'apikey':SBK,'Authorization':'Bearer '+SBK,'Content-Type':'application/json',
+        'Prefer':'return=representation','x-lic-code':c,'x-shop-token':t},
+      body:JSON.stringify({shop_token:t,activated_at:new Date().toISOString()})});
+    if(!r.ok)return 'bad';
+    var a=await r.json();
+    return (a&&a.length)?'ok':'bad';
+  }catch(e){return 'net'}
+}
+async function licValid(){
+  var t=shopToken();if(!t)return 'none';
+  try{
+    var r=await fetch(SBU+'/rest/v1/shop_licenses?shop_token=eq.'+encodeURIComponent(t)+'&select=code',{headers:sbH()});
+    if(!r.ok)return 'net';
+    var a=await r.json();
+    return (a&&a.length)?'ok':'no';
+  }catch(e){return 'net'}
 }
 async function setupNewShop(){
   var n=(($('su_name')||{}).value||'').trim();
   if(n.length<2)return alert('اكتب اسم المحل');
-  var b=$('su_btn');if(b){b.disabled=true;b.textContent='جاري التجهيز...'}
+  var c=normCode((($('su_lic')||{}).value)||'');
+  if(!c)return alert('اكتب كود التنشيط اللي خدته مع البرنامج');
+  var b=$('su_btn');if(b){b.disabled=true;b.textContent='جاري التنشيط...'}
+  function reset(){if(b){b.disabled=false;b.textContent='تنشيط وبدء'}}
+  var chk=await licCheck(c);
+  if(chk=='net'){reset();return alert('مش عارف أتأكد من الكود. اتأكد من النت وجرّب تاني.')}
+  if(chk!='ok'){reset();return alert('الكود مش صح أو مستخدم قبل كده.')}
+  var t=genCode();setShopToken(t);
+  var bd=await licBind(c,t);
+  if(bd!='ok'){setShopToken('');reset();return alert(bd=='net'?'النت فصل قبل ما نفعّل الكود. جرّب تاني.':'الكود ده مستخدم قبل كده.')}
   db.set.name=n;db.set.up=Date.now();
   if(!db.set.shops.length)db.set.shops=[{id:'s1',name:n}];
-  saveLocal();
-  var t=null;try{t=await provisionNew()}catch(e){}
-  if(!t){alert('مش عارف أوصّل بالسيرفر. اتأكد من النت وجرّب تاني، أو كمّل من غير مزامنة.');if(b){b.disabled=false;b.textContent='ده أول جهاز — اعمل محل جديد'}return}
+  try{localStorage.setItem(LICK,c)}catch(e){}
+  saveLocal();save();
   SETUP.step=2;render();
 }
 async function setupJoin(){
@@ -283,12 +308,21 @@ async function setupJoin(){
   if(r=='net')return alert('مش عارف أوصل بالسيرفر. جرّب تاني.');
   SETUP.step=2;render();
 }
-function setupLocalOnly(){
-  var n=(($('su_name')||{}).value||'').trim();
-  if(n.length<2)return alert('اكتب اسم المحل');
-  db.set.name=n;db.set.up=Date.now();
-  if(!db.set.shops.length)db.set.shops=[{id:'s1',name:n}];
-  saveLocal();SETUP.step=2;render();
+function lockHTML(){
+  return '<div class="card"><h3>النسخة مش مفعّلة</h3><p class="hint">'+esc(LIC.msg||'الجهاز ده مش مفعّل.')+'</p>'+
+  '<div class="form"><div><label>كود التنشيط</label><input id="lk_code" autocapitalize="off" autocomplete="off" placeholder="12 حرف"></div>'+
+  '<button class="btn" onclick="licActivate()">تفعيل</button></div>'+
+  '<div class="hint" style="margin-top:8px">الكود بييجي مع نسخة البرنامج. لو مش معاك، كلّم اللي باعلك البرنامج.</div></div>';
+}
+async function licActivate(){
+  var c=normCode((($('lk_code')||{}).value)||'');
+  if(!c)return alert('اكتب الكود');
+  var t=shopToken();
+  if(!t)return alert('مفيش بيانات محل على الجهاز ده.');
+  var r=await licBind(c,t);
+  if(r=='net')return alert('مش عارف أوصل بالسيرفر. جرّب تاني.');
+  if(r!='ok')return alert('الكود مش صح أو مستخدم قبل كده.');
+  LIC.locked=false;save();render();
 }
 function setupHTML(){
   if((SETUP.step||1)==2){
@@ -298,13 +332,14 @@ function setupHTML(){
     '<div><label>رقم سري (اختياري)</label><input id="su_pin" type="password" inputmode="numeric" maxlength="6" placeholder="سيبه فاضي لو مش عايز"></div>'+
     '<button class="btn" onclick="saveSetup()">تمام، ابدأ</button></div></div>';
   }
-  return '<div class="card"><h3>أهلاً بيك في المحاسب المناسب 🧾</h3><p class="hint">برنامج إدارة محل: بيع، مخزن، موردين، عملاء وتقارير. أول حاجة: بيانات المحل.</p>'+
-  '<div class="form"><div><label>اسم المحل</label><input id="su_name" placeholder="مثال: محل النور" value="'+esc(db.set.name||'')+'"></div>'+
-  '<button class="btn" id="su_btn" onclick="setupNewShop()">ده أول جهاز — اعمل محل جديد</button></div>'+
-  '<div class="hint" style="margin-top:12px">لو المحل مسجّل قبل كده على جهاز تاني: من الإعدادات على الجهاز الأول هتلاقي «كود المزامنة»، حطه هنا.</div>'+
+  return '<div class="card"><h3>أهلاً بيك في المحاسب المناسب 🧾</h3><p class="hint">برنامج إدارة محل: بيع، مخزن، موردين، عملاء وتقارير. عشان نبدأ، محتاجين كود التنشيط اللي جاي مع النسخة، واسم المحل.</p>'+
+  '<div class="form">'+
+  '<div><label>كود التنشيط</label><input id="su_lic" autocapitalize="off" autocomplete="off" placeholder="12 حرف"></div>'+
+  '<div><label>اسم المحل</label><input id="su_name" placeholder="مثال: محل النور" value="'+esc(db.set.name||'')+'"></div>'+
+  '<button class="btn" id="su_btn" onclick="setupNewShop()">تنشيط وبدء</button></div>'+
+  '<div class="hint" style="margin-top:12px">لو المحل ده متسجّل قبل كده على جهاز تاني: خد «كود المزامنة» من الإعدادات على الجهاز الأول وحطه هنا. الكود ده مش كود التنشيط.</div>'+
   '<div class="form" style="margin-top:6px"><div><label>كود المزامنة</label><input id="su_code" autocapitalize="off" autocomplete="off" placeholder="20 حرف"></div>'+
-  '<button class="btn m" onclick="setupJoin()">دخول بكود موجود</button></div>'+
-  '<div style="margin-top:10px"><button class="btn m s" onclick="setupLocalOnly()">كمّل من غير مزامنة</button></div></div>';
+  '<button class="btn m" onclick="setupJoin()">دخول بكود موجود</button></div></div>';
 }
 function saveSetup(){
   LS.role=$('su_role').value;var p=($('su_pin').value||'').trim();if(p)LS.pin=p;saveLS();unlocked=true;render();schedPush();
@@ -1146,6 +1181,8 @@ pages.help=function(){
 async function boot(){
   load();
   render();
+  var lv=await licValid();
+  if(lv=='no'){LIC.locked=true;LIC.msg='الجهاز ده مربوط بمحل مش مفعّل. حط كود التنشيط بتاعه عشان تكمّل.';render();return}
   var row=null;try{row=await Promise.race([fetchRow(),new Promise(function(res){setTimeout(function(){res(null)},6000)})])}catch(e){}
   if(row){
     var ch=false;
