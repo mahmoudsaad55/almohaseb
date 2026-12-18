@@ -1142,7 +1142,25 @@ pages.help=function(){
     q.map(function(x){return '<div class="card"><h3>'+esc(x[0])+'</h3><div class="hint" style="font-size:13px">'+esc(x[1])+'</div></div>'}).join('');
 };
 
-/* ============ التشغيل ============ */boot();
+/* ============ التشغيل ============ */
+async function boot(){
+  load();
+  render();
+  var row=null;try{row=await Promise.race([fetchRow(),new Promise(function(res){setTimeout(function(){res(null)},6000)})])}catch(e){}
+  if(row){
+    var ch=false;
+    if(row.rev>(lastRev||0)){ch=mergeInto(db,row.data);lastRev=row.rev;try{localStorage.setItem(RK,''+row.rev)}catch(e){}saveLocal()}
+    lastPushed='';
+    if(ch&&!editing)render();
+  }
+  doPush();
+  setInterval(function(){if(!document.hidden)pull()},10000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){pull();}});
+  window.addEventListener('online',function(){doPush()});
+  window.addEventListener('beforeunload',function(){saveLocal()});
+  if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js')}catch(e){}}
+}
+boot();
 </script>
 </body>
 </html>
