@@ -104,6 +104,13 @@ h3{margin:0 0 10px;font-size:15px}
 <script>
 /* ============ قاعدة البيانات المحلية ============ */
 var K='mahlak_db_v1', RK='mahlak_rev', DK='mahlak_dev', LK='mahlak_local', TK='mahlak_token';
+
+/* ==========================================================================
+   رقم واتساب البائع (اللي بيبيع البرنامج) — ده المكان الوحيد اللي بيتغير فيه.
+   اكتب الرقم بالكود الدولي من غير + ومن غير مسافات، مثال: '201012345678'
+   سايبه فاضي عن قصد: لحد ما الرقم يتحدد، زر «كلّمنا على واتساب» مش بيظهر خالص.
+   ========================================================================== */
+var SELLER_WA='';
 var db, LS, tab='dash', ST={store:{}}, PM={}, carts={sale:[],pur:[],sup:[],sp:[]}, editing=null, q='';
 
 function init(){return{v:1,reset:0,set:{name:'',shops:[],cats:['عام','أخرى'],tax:'',phone:'',addr:'',support:'',paper:'58',up:0},
@@ -277,6 +284,26 @@ var SETUP={step:1};
 var LIC={locked:false,msg:''}, LICK='mahlak_lic';
 function genCode(){var a='abcdefghjkmnpqrstuvwxyz23456789',o='';for(var i=0;i<20;i++)o+=a.charAt(Math.floor(Math.random()*a.length));return o}
 function normCode(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function sellerWaNum(){
+  var n=(SELLER_WA||'').replace(/[^0-9]/g,'');
+  if(n.indexOf('00')===0)n=n.slice(2);
+  if(n.indexOf('0')===0)n='20'+n.slice(1);
+  return n;
+}
+function sellerWaLink(msg){
+  var n=sellerWaNum();
+  if(!n)return '';
+  return 'https://wa.me/'+n+'?text='+encodeURIComponent(msg||'');
+}
+function askCodeWA(){
+  var msg='السلام عليكم، محتاج كود تنشيط لبرنامج المحاسب المناسب.'+((db.set&&db.set.name)?(' المحل: '+db.set.name):'');
+  var u=sellerWaLink(msg);
+  if(!u)return alert('رقم التواصل لسه مش متسجل.');
+  window.open(u,'_blank');
+}
+function sellerWaBtn(label){
+  return sellerWaNum()?('<div style="margin-top:10px"><button class="btn m" onclick="askCodeWA()">'+esc(label)+'</button></div>'):'';
+}
 function licCode(){var c='';try{c=localStorage.getItem(LICK)||''}catch(e){}return c}
 async function licCheck(c){
   try{
@@ -338,6 +365,7 @@ function lockHTML(){
   return '<div class="card"><h3>النسخة مش مفعّلة</h3><p class="hint">'+esc(LIC.msg||'الجهاز ده مش مفعّل.')+'</p>'+
   '<div class="form"><div><label>كود التنشيط</label><input id="lk_code" autocapitalize="off" autocomplete="off" placeholder="12 حرف"></div>'+
   '<button class="btn" onclick="licActivate()">تفعيل</button></div>'+
+  sellerWaBtn('مش عندك كود؟ كلّمنا على واتساب')+
   '<div class="hint" style="margin-top:8px">الكود بييجي مع نسخة البرنامج. لو مش معاك، كلّم اللي باعلك البرنامج.</div></div>';
 }
 async function licActivate(){
@@ -363,6 +391,7 @@ function setupHTML(){
   '<div><label>كود التنشيط</label><input id="su_lic" autocapitalize="off" autocomplete="off" placeholder="12 حرف"></div>'+
   '<div><label>اسم المحل</label><input id="su_name" placeholder="مثال: محل النور" value="'+esc(db.set.name||'')+'"></div>'+
   '<button class="btn" id="su_btn" onclick="setupNewShop()">تنشيط وبدء</button></div>'+
+  sellerWaBtn('مش عندك كود؟ كلّمنا على واتساب')+
   '<div class="hint" style="margin-top:12px">لو المحل ده متسجّل قبل كده على جهاز تاني: خد «كود المزامنة» من الإعدادات على الجهاز الأول وحطه هنا. الكود ده مش كود التنشيط.</div>'+
   '<div class="form" style="margin-top:6px"><div><label>كود المزامنة</label><input id="su_code" autocapitalize="off" autocomplete="off" placeholder="20 حرف"></div>'+
   '<button class="btn m" onclick="setupJoin()">دخول بكود موجود</button></div></div>';
@@ -1207,6 +1236,7 @@ pages.help=function(){
   ];
   return '<div class="card"><h3>مساعدة</h3><p class="hint">أكتر حاجة بتتسأل. لو مش لاقي إجابتك، كلّم الدعم على واتساب.</p>'+
     (n?'<div style="margin-top:10px"><button class="btn g" onclick="waOpen()">💬 كلّم الدعم على واتساب</button></div>':'<div class="hint" style="margin-top:10px">رقم الدعم بيتحط من الإعدادات ← بيانات المحل.</div>')+
+    sellerWaBtn('💬 مشكلة في التفعيل أو الكود؟ كلّم اللي باعلك البرنامج')+
     '</div>'+
     q.map(function(x){return '<div class="card"><h3>'+esc(x[0])+'</h3><div class="hint" style="font-size:13px">'+esc(x[1])+'</div></div>'}).join('');
 };
